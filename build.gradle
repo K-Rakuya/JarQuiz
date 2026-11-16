@@ -1,0 +1,47 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.jarquiz'
+version = '1.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.apache.tomcat.embed:tomcat-embed-core:10.1.34'
+    implementation 'org.apache.tomcat.embed:tomcat-embed-jasper:10.1.34'
+    implementation 'org.xerial:sqlite-jdbc:3.47.1.0'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'com.jarquiz.web.JarQuizServer'
+}
+
+distributions {
+    main {
+        contents {
+            from('src/main/webapp') {
+                into('webapp')
+            }
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+}
