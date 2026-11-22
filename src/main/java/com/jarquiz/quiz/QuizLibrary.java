@@ -31,6 +31,28 @@ public final class QuizLibrary {
         db.writeVoid(conn -> QuizSql.delete(conn, quizId, hostId));
     }
 
+    public Quiz importJson(long hostId, String jsonText) {
+        QuizDraft draft = SimpleJsonCodec.parseQuizDraft(jsonText);
+        return save(hostId, draft);
+    }
+
+    public String exportJson(long quizId, long hostId) {
+        Quiz quiz = findByIdForHost(quizId, hostId)
+            .orElseThrow(() -> new QuizException("Không tìm thấy bộ câu hỏi"));
+        return SimpleJsonCodec.formatQuiz(quiz);
+    }
+
+    public Quiz importCsv(long hostId, String title, String description, String csvText) {
+        QuizDraft draft = SimpleCsvCodec.parseQuizDraft(title, description, csvText);
+        return save(hostId, draft);
+    }
+
+    public String exportCsv(long quizId, long hostId) {
+        Quiz quiz = findByIdForHost(quizId, hostId)
+            .orElseThrow(() -> new QuizException("Không tìm thấy bộ câu hỏi"));
+        return SimpleCsvCodec.formatQuiz(quiz);
+    }
+
     public void seedSampleQuizIfEmpty(long hostId) {
         if (!listByHost(hostId).isEmpty()) {
             return;
