@@ -1,0 +1,35 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%
+    String navHostName = (String) request.getAttribute("hostDisplayName");
+    String navCsrf = (String) request.getAttribute("csrfToken");
+%>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="<%= request.getContextPath() %>/">
+            <span class="brand-mark">JQ</span>
+            <span>JarQuiz</span>
+        </a>
+        <nav class="topbar-actions">
+            <% if (navHostName != null) { %>
+                <a class="nav-link" href="<%= request.getContextPath() %>/host/dashboard">Bộ câu hỏi</a>
+                <a class="nav-link" href="<%= request.getContextPath() %>/host/reports">Báo cáo</a>
+                <span class="badge"><%= Html.esc(navHostName) %></span>
+                <form method="post" action="<%= request.getContextPath() %>/logout" style="display:inline;margin:0;">
+                    <input type="hidden" name="_csrf" value="<%= Html.attr(navCsrf) %>">
+                    <button type="submit" class="btn btn-sm">Đăng xuất</button>
+                </form>
+            <% } else { %>
+                <a class="nav-link" href="<%= request.getContextPath() %>/login">Đăng nhập Host</a>
+            <% } %>
+            <button type="button" id="themeToggle" class="theme-toggle" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
+                <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+                </svg>
+                <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+            </button>
+        </nav>
+    </div>
+</header>

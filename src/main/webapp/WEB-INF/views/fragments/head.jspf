@@ -1,0 +1,15 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="com.jarquiz.web.Html" %>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+    (function () {
+        try {
+            document.documentElement.dataset.theme = localStorage.getItem('jarquiz-theme') === 'dark' ? 'dark' : 'light';
+        } catch (e) {
+            document.documentElement.dataset.theme = 'light';
+        }
+    })();
+</script>
+<link rel="stylesheet" href="<%= request.getContextPath() %>/assets/css/app.css">
+<script defer src="<%= request.getContextPath() %>/assets/js/theme.js"></script>
