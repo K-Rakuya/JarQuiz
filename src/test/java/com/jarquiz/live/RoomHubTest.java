@@ -67,15 +67,15 @@ class RoomHubTest {
 
             HostRoomState q1Reveal = hub.getHostState(created.pin(), 10L).orElseThrow();
             assertEquals(RoomPhase.REVEAL, q1Reveal.phase());
-            assertEquals(900, q1Reveal.players().get(0).score());
-            assertEquals(800, q1Reveal.players().get(1).score());
-            assertEquals(0, q1Reveal.players().get(2).score());
+            assertTrue(q1Reveal.players().isEmpty());
+            assertEquals(List.of(2, 1), q1Reveal.currentQuestion().optionCounts());
+            PlayerRoomState anQ1 = hub.reconnect(created.pin(), an.playerToken()).orElseThrow();
+            assertEquals(900, anQ1.score());
+            assertTrue(anQ1.topLeaderboard().isEmpty());
 
+            // Q2: continuous advance directly from REVEAL -> QUESTION(1)
             hub.nextStep(created.pin(), 10L);
-            assertEquals(RoomPhase.LEADERBOARD, hub.getHostState(created.pin(), 10L).orElseThrow().phase());
-
-            // Q2: An answers at 2s (streak=2 -> 900 + 100 = 1000, total 1900), Binh skips (revealNow), Chi answers at 1s (950)
-            hub.nextStep(created.pin(), 10L);
+            assertEquals(RoomPhase.QUESTION, hub.getHostState(created.pin(), 10L).orElseThrow().phase());
             clock.advance(Duration.ofSeconds(1));
             hub.submitAnswer(created.pin(), chi.playerToken(), 1, List.of(1));
             clock.advance(Duration.ofSeconds(1));
@@ -83,17 +83,18 @@ class RoomHubTest {
             hub.revealNow(created.pin(), 10L);
 
             hub.nextStep(created.pin(), 10L);
-            hub.nextStep(created.pin(), 10L);
 
             // Q3 MULTI_SELECT: Chi answers [0,2] at 0s (1000 + 100 = 1100), An answers partial [0] (wrong -> 0), Binh wrong
             hub.submitAnswer(created.pin(), chi.playerToken(), 2, List.of(0, 2));
             hub.submitAnswer(created.pin(), an.playerToken(), 2, List.of(0));
             assertTrue(hub.submitAnswer(created.pin(), binh.playerToken(), 2, List.of(1)).revealed());
 
-            // Last question REVEAL -> nextStep goes directly to FINISHED
+            // Last question REVEAL -> nextStep goes directly to FINISHED and exposes final ranking
             hub.nextStep(created.pin(), 10L);
             HostRoomState finalState = hub.getHostState(created.pin(), 10L).orElseThrow();
             assertEquals(RoomPhase.FINISHED, finalState.phase());
+            assertEquals(3, finalState.players().size());
+            assertEquals(3, hub.reconnect(created.pin(), chi.playerToken()).orElseThrow().topLeaderboard().size());
             assertNotNull(archived.get());
             assertEquals(3, archived.get().totalQuestions());
             assertEquals(9, archived.get().answers().size());
@@ -101,6 +102,86 @@ class RoomHubTest {
             assertEquals(2050, archived.get().players().get(0).totalScore());
             assertEquals("An", archived.get().players().get(1).nickname());
             assertEquals(1900, archived.get().players().get(1).totalScore());
+        }
+    }
+
+    @Test
+    void autoAdvancesThroughRevealToNextQuestionAndFinalRanking() throws Exception {
+        Clock systemClock = Clock.systemUTC();
+        Instant now = Instant.now();
+        Quiz twoQuestions = new Quiz(
+            1L, 10L, "Auto Flow", "", now, now,
+            List.of(
+                new Question(1L, 0, QuestionType.TRUE_FALSE, "Q1?", 1, 1000, List.of(
+                    new QuestionOption(1L, 0, "Đúng", true),
+                    new QuestionOption(2L, 1, "Sai", false)
+                )),
+                new Question(2L, 1, QuestionType.TRUE_FALSE, "Q2?", 1, 1000, List.of(
+                    new QuestionOption(3L, 0, "Đúng", false),
+                    new QuestionOption(4L, 1, "Sai", true)
+                ))
+            )
+        );
+        AtomicReference<CompletedRoomData> archived = new AtomicReference<>();
+        RoomSettings settings = new RoomSettings(false, false, 10, false, 1);
+        try (RoomHub hub = new RoomHub(systemClock, archived::set)) {
+            RoomCreated created = hub.createRoom(10L, twoQuestions, settings);
+            hub.join(created.pin(), "An");
+            hub.startGame(created.pin(), 10L);
+
+            long deadline = System.currentTimeMillis() + 8000;
+            while (System.currentTimeMillis() < deadline) {
+                HostRoomState state = hub.getHostState(created.pin(), 10L).orElseThrow();
+                if (state.phase() == RoomPhase.FINISHED) {
+                    break;
+                }
+                Thread.sleep(50);
+            }
+            HostRoomState finalState = hub.getHostState(created.pin(), 10L).orElseThrow();
+            assertEquals(RoomPhase.FINISHED, finalState.phase());
+            assertNotNull(archived.get());
+            assertEquals(2, archived.get().totalQuestions());
+        }
+    }
+
+    @Test
+    void pausesAndResumesQuestionAndRevealWithoutPenalizingSpeedScore() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-11-25T10:00:00Z"));
+        try (RoomHub hub = new RoomHub(clock, data -> {})) {
+            RoomSettings settings = new RoomSettings(false, false, 10, false, 4);
+            RoomCreated created = hub.createRoom(10L, sampleThreeQuestionQuiz(), settings);
+            JoinResult an = hub.join(created.pin(), "An");
+            JoinResult binh = hub.join(created.pin(), "Bình");
+
+            hub.startGame(created.pin(), 10L);
+            clock.advance(Duration.ofSeconds(2));
+            hub.pauseRoom(created.pin(), 10L);
+
+            HostRoomState pausedQ = hub.getHostState(created.pin(), 10L).orElseThrow();
+            assertTrue(pausedQ.paused());
+            assertEquals(8000L, pausedQ.pausedRemainingMs());
+            assertThrows(LiveException.class, () -> hub.submitAnswer(created.pin(), an.playerToken(), 0, List.of(0)));
+
+            // Pausing for 30 seconds must not reduce speed score when resumed
+            clock.advance(Duration.ofSeconds(30));
+            hub.resumeRoom(created.pin(), 10L);
+
+            HostRoomState resumedQ = hub.getHostState(created.pin(), 10L).orElseThrow();
+            assertFalse(resumedQ.paused());
+
+            hub.submitAnswer(created.pin(), an.playerToken(), 0, List.of(0));
+            assertTrue(hub.submitAnswer(created.pin(), binh.playerToken(), 0, List.of(1)).revealed());
+            assertEquals(900, hub.reconnect(created.pin(), an.playerToken()).orElseThrow().score());
+
+            clock.advance(Duration.ofSeconds(1));
+            hub.pauseRoom(created.pin(), 10L);
+            HostRoomState pausedReveal = hub.getHostState(created.pin(), 10L).orElseThrow();
+            assertEquals(RoomPhase.REVEAL, pausedReveal.phase());
+            assertTrue(pausedReveal.paused());
+            assertEquals(3000L, pausedReveal.pausedRemainingMs());
+
+            hub.resumeRoom(created.pin(), 10L);
+            assertFalse(hub.getHostState(created.pin(), 10L).orElseThrow().paused());
         }
     }
 

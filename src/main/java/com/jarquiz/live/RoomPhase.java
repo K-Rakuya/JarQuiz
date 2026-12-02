@@ -4,6 +4,5 @@ public enum RoomPhase {
     LOBBY,
     QUESTION,
     REVEAL,
-    LEADERBOARD,
     FINISHED
 }

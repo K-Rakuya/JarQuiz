@@ -159,6 +159,35 @@ public final class RoomHub implements AutoCloseable {
         deliverEvents(room, outbound);
     }
 
+    public void pauseRoom(String pin, long hostId) {
+        LiveRoom room = requireRoom(pin);
+        List<OutboundEvent> outbound;
+        synchronized (room.lock) {
+            room.requireHost(hostId);
+            Instant now = clock.instant();
+            room.pauseLocked(now);
+            outbound = room.snapshotOutboundEvents("snapshot", now.toEpochMilli());
+        }
+        deliverEvents(room, outbound);
+    }
+
+    public void resumeRoom(String pin, long hostId) {
+        LiveRoom room = requireRoom(pin);
+        List<OutboundEvent> outbound;
+        synchronized (room.lock) {
+            room.requireHost(hostId);
+            Instant now = clock.instant();
+            long remainingMs = room.resumeLocked(now);
+            if (room.phase == RoomPhase.QUESTION) {
+                scheduleQuestionTimeoutLocked(room, room.phaseEpoch, remainingMs);
+            } else {
+                scheduleRevealTimeoutLocked(room, room.phaseEpoch, remainingMs);
+            }
+            outbound = room.snapshotOutboundEvents("snapshot", now.toEpochMilli());
+        }
+        deliverEvents(room, outbound);
+    }
+
     public void kickPlayer(String pin, long hostId, String playerId) {
         LiveRoom room = requireRoom(pin);
         List<EventSink> kickedSinks = new ArrayList<>();
@@ -184,6 +213,7 @@ public final class RoomHub implements AutoCloseable {
             room.lastActivityAt = now;
             if (room.phase == RoomPhase.QUESTION && allActivePlayersSubmittedLocked(room)) {
                 room.revealCurrentQuestionLocked(now);
+                scheduleRevealTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
                 eventName = "phase";
             }
             outbound = room.snapshotOutboundEvents(eventName, now.toEpochMilli());
@@ -202,8 +232,6 @@ public final class RoomHub implements AutoCloseable {
     public void startGame(String pin, long hostId) {
         LiveRoom room = requireRoom(pin);
         List<OutboundEvent> outbound;
-        long expectedEpoch;
-        int timeLimitSec;
 
         synchronized (room.lock) {
             room.requireHost(hostId);
@@ -216,9 +244,7 @@ public final class RoomHub implements AutoCloseable {
             Instant now = clock.instant();
             room.startedAt = now;
             room.openQuestionLocked(0, now);
-            expectedEpoch = room.questionEpoch;
-            timeLimitSec = room.questions.get(0).timeLimitSec;
-            scheduleQuestionTimeoutLocked(room, expectedEpoch, timeLimitSec);
+            scheduleQuestionTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
             outbound = room.snapshotOutboundEvents("phase", now.toEpochMilli());
         }
         deliverEvents(room, outbound);
@@ -237,6 +263,9 @@ public final class RoomHub implements AutoCloseable {
             if (player.kicked) {
                 throw new LiveException(Code.PLAYER_KICKED, "Bạn đã bị mời khỏi phòng");
             }
+            if (room.paused) {
+                throw new LiveException(Code.INVALID_STATE, "Phòng thi đang tạm dừng");
+            }
             if (room.phase != RoomPhase.QUESTION || questionIndex != room.currentQuestionIndex) {
                 throw new LiveException(Code.QUESTION_CLOSED, "Câu hỏi đã đóng hoặc không khớp thứ tự");
             }
@@ -245,7 +274,7 @@ public final class RoomHub implements AutoCloseable {
             }
             Instant now = clock.instant();
             long nowMs = now.toEpochMilli();
-            if (nowMs > room.questionEndsAtMs) {
+            if (nowMs > room.phaseEndsAtMs) {
                 throw new LiveException(Code.QUESTION_CLOSED, "Đã hết thời gian trả lời");
             }
 
@@ -261,6 +290,7 @@ public final class RoomHub implements AutoCloseable {
             String eventName = "snapshot";
             if (allActivePlayersSubmittedLocked(room)) {
                 room.revealCurrentQuestionLocked(now);
+                scheduleRevealTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
                 revealed = true;
                 eventName = "phase";
             }
@@ -282,6 +312,7 @@ public final class RoomHub implements AutoCloseable {
             }
             Instant now = clock.instant();
             room.revealCurrentQuestionLocked(now);
+            scheduleRevealTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
             outbound = room.snapshotOutboundEvents("phase", now.toEpochMilli());
         }
         deliverEvents(room, outbound);
@@ -294,24 +325,16 @@ public final class RoomHub implements AutoCloseable {
 
         synchronized (room.lock) {
             room.requireHost(hostId);
+            if (room.phase != RoomPhase.REVEAL) {
+                throw new LiveException(Code.INVALID_STATE, "Chỉ có thể chuyển câu khi đang ở pha xem đáp án");
+            }
             Instant now = clock.instant();
-            if (room.phase == RoomPhase.REVEAL) {
-                if (room.currentQuestionIndex + 1 < room.questions.size()) {
-                    room.phase = RoomPhase.LEADERBOARD;
-                    room.lastActivityAt = now;
-                } else {
-                    completedData = room.finishRoomLocked(now);
-                }
-            } else if (room.phase == RoomPhase.LEADERBOARD) {
-                int nextIndex = room.currentQuestionIndex + 1;
-                if (nextIndex < room.questions.size()) {
-                    room.openQuestionLocked(nextIndex, now);
-                    scheduleQuestionTimeoutLocked(room, room.questionEpoch, room.questions.get(nextIndex).timeLimitSec);
-                } else {
-                    completedData = room.finishRoomLocked(now);
-                }
+            int nextIndex = room.currentQuestionIndex + 1;
+            if (nextIndex < room.questions.size()) {
+                room.openQuestionLocked(nextIndex, now);
+                scheduleQuestionTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
             } else {
-                throw new LiveException(Code.INVALID_STATE, "Không thể chuyển bước ở trạng thái hiện tại");
+                completedData = room.finishRoomLocked(now);
             }
             outbound = room.snapshotOutboundEvents("phase", now.toEpochMilli());
         }
@@ -454,23 +477,55 @@ public final class RoomHub implements AutoCloseable {
         rooms.clear();
     }
 
-    private void scheduleQuestionTimeoutLocked(LiveRoom room, long expectedEpoch, int timeLimitSec) {
-        room.questionTimer = scheduler.schedule(
+    private void scheduleQuestionTimeoutLocked(LiveRoom room, long expectedEpoch, long delayMs) {
+        room.phaseTimer = scheduler.schedule(
             () -> handleQuestionTimeout(room, expectedEpoch),
-            timeLimitSec,
-            TimeUnit.SECONDS
+            delayMs,
+            TimeUnit.MILLISECONDS
+        );
+    }
+
+    private void scheduleRevealTimeoutLocked(LiveRoom room, long expectedEpoch, long delayMs) {
+        room.phaseTimer = scheduler.schedule(
+            () -> handleRevealTimeout(room, expectedEpoch),
+            delayMs,
+            TimeUnit.MILLISECONDS
         );
     }
 
     private void handleQuestionTimeout(LiveRoom room, long expectedEpoch) {
-        List<OutboundEvent> outbound = null;
+        List<OutboundEvent> outbound;
         synchronized (room.lock) {
-            if (room.phase != RoomPhase.QUESTION || room.questionEpoch != expectedEpoch) {
+            if (room.phase != RoomPhase.QUESTION || room.paused || room.phaseEpoch != expectedEpoch) {
                 return;
             }
             Instant now = clock.instant();
             room.revealCurrentQuestionLocked(now);
+            scheduleRevealTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
             outbound = room.snapshotOutboundEvents("phase", now.toEpochMilli());
+        }
+        deliverEvents(room, outbound);
+    }
+
+    private void handleRevealTimeout(LiveRoom room, long expectedEpoch) {
+        List<OutboundEvent> outbound;
+        CompletedRoomData completedData = null;
+        synchronized (room.lock) {
+            if (room.phase != RoomPhase.REVEAL || room.paused || room.phaseEpoch != expectedEpoch) {
+                return;
+            }
+            Instant now = clock.instant();
+            int nextIndex = room.currentQuestionIndex + 1;
+            if (nextIndex < room.questions.size()) {
+                room.openQuestionLocked(nextIndex, now);
+                scheduleQuestionTimeoutLocked(room, room.phaseEpoch, room.phaseDurationMs);
+            } else {
+                completedData = room.finishRoomLocked(now);
+            }
+            outbound = room.snapshotOutboundEvents("phase", now.toEpochMilli());
+        }
+        if (completedData != null) {
+            onCompleted.onRoomCompleted(completedData);
         }
         deliverEvents(room, outbound);
     }

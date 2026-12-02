@@ -1,6 +1,7 @@
 package com.jarquiz.live;
 
 import com.jarquiz.live.HostRoomState.HostQuestionView;
+import com.jarquiz.live.LiveException.Code;
 import com.jarquiz.live.PlayerRoomState.PlayerQuestionView;
 import com.jarquiz.quiz.QuestionType;
 import com.jarquiz.report.CompletedAnswerData;
@@ -43,14 +44,17 @@ final class LiveRoom {
 
     RoomPhase phase = RoomPhase.LOBBY;
     boolean locked;
+    boolean paused;
     int nextJoinOrder = 1;
     int currentQuestionIndex = -1;
     int questionsRevealedCount = 0;
-    long questionEpoch = 0;
+    long phaseEpoch = 0;
     long questionStartedAtMs = 0;
-    long questionEndsAtMs = 0;
+    long phaseEndsAtMs = 0;
+    long phaseDurationMs = 0;
+    long pausedRemainingMs = 0;
     int[] lastOptionCounts = new int[0];
-    ScheduledFuture<?> questionTimer;
+    ScheduledFuture<?> phaseTimer;
     Instant startedAt;
     Instant finishedAt;
     Instant lastActivityAt;
@@ -75,7 +79,7 @@ final class LiveRoom {
 
     void requireHost(long actorHostId) {
         if (this.hostId != actorHostId) {
-            throw new LiveException(LiveException.Code.UNAUTHORIZED, "Bạn không có quyền điều khiển phòng này");
+            throw new LiveException(Code.UNAUTHORIZED, "Bạn không có quyền điều khiển phòng này");
         }
     }
 
@@ -143,19 +147,24 @@ final class LiveRoom {
                 q.optionLabels, correct, counts
             );
         }
-        List<LeaderboardEntry> playerEntries = phase == RoomPhase.LOBBY
-            ? buildLobbyList()
-            : buildLeaderboard(0);
+        List<LeaderboardEntry> playerEntries = switch (phase) {
+            case LOBBY -> buildLobbyList();
+            case FINISHED -> buildLeaderboard(0);
+            case QUESTION, REVEAL -> List.of();
+        };
         return new HostRoomState(
             pin,
             quizTitle,
             phase,
             locked,
+            paused,
             settings,
             currentQuestionIndex,
             questions.size(),
             nowMs,
-            questionEndsAtMs,
+            phaseEndsAtMs,
+            phaseDurationMs,
+            pausedRemainingMs,
             currentSubmissions.size(),
             activePlayerCount(),
             qView,
@@ -184,13 +193,14 @@ final class LiveRoom {
                 q.optionLabels, correct, selected
             );
         }
-        List<LeaderboardEntry> topBoard = (phase == RoomPhase.LEADERBOARD || phase == RoomPhase.FINISHED)
-            ? buildLeaderboard(5)
+        List<LeaderboardEntry> topBoard = phase == RoomPhase.FINISHED
+            ? buildLeaderboard(10)
             : List.of();
         return new PlayerRoomState(
             pin,
             quizTitle,
             phase,
+            paused,
             player.id,
             player.nickname,
             player.score,
@@ -200,7 +210,9 @@ final class LiveRoom {
             currentQuestionIndex,
             questions.size(),
             nowMs,
-            questionEndsAtMs,
+            phaseEndsAtMs,
+            phaseDurationMs,
+            pausedRemainingMs,
             player.submittedQuestionIndex == currentQuestionIndex,
             player.lastCorrect,
             player.lastPointsAwarded,
@@ -211,12 +223,15 @@ final class LiveRoom {
 
     void openQuestionLocked(int index, Instant now) {
         cancelTimerLocked();
+        this.paused = false;
+        this.pausedRemainingMs = 0;
         this.currentQuestionIndex = index;
-        this.questionEpoch++;
+        this.phaseEpoch++;
         this.phase = RoomPhase.QUESTION;
         this.questionStartedAtMs = now.toEpochMilli();
         PreparedQuestion q = questions.get(index);
-        this.questionEndsAtMs = this.questionStartedAtMs + q.timeLimitMs;
+        this.phaseDurationMs = q.timeLimitMs;
+        this.phaseEndsAtMs = this.questionStartedAtMs + q.timeLimitMs;
         this.currentSubmissions.clear();
         this.lastRevealedSelectionByPlayerId.clear();
         this.lastOptionCounts = new int[q.optionLabels.size()];
@@ -229,9 +244,13 @@ final class LiveRoom {
 
     void revealCurrentQuestionLocked(Instant now) {
         cancelTimerLocked();
+        this.paused = false;
+        this.pausedRemainingMs = 0;
         PreparedQuestion q = questions.get(currentQuestionIndex);
-        this.questionEpoch++;
+        this.phaseEpoch++;
         this.phase = RoomPhase.REVEAL;
+        this.phaseDurationMs = settings.revealDurationSec() * 1000L;
+        this.phaseEndsAtMs = now.toEpochMilli() + this.phaseDurationMs;
         this.questionsRevealedCount = Math.max(this.questionsRevealedCount, currentQuestionIndex + 1);
         this.lastRevealedSelectionByPlayerId.clear();
         int[] counts = new int[q.optionLabels.size()];
@@ -277,8 +296,39 @@ final class LiveRoom {
         this.lastActivityAt = now;
     }
 
+    void pauseLocked(Instant now) {
+        if ((phase != RoomPhase.QUESTION && phase != RoomPhase.REVEAL) || paused) {
+            throw new LiveException(Code.INVALID_STATE, "Chỉ có thể tạm dừng khi câu hỏi hoặc đáp án đang chạy");
+        }
+        cancelTimerLocked();
+        this.phaseEpoch++;
+        this.paused = true;
+        this.pausedRemainingMs = Math.max(200L, this.phaseEndsAtMs - now.toEpochMilli());
+        this.lastActivityAt = now;
+    }
+
+    long resumeLocked(Instant now) {
+        if ((phase != RoomPhase.QUESTION && phase != RoomPhase.REVEAL) || !paused) {
+            throw new LiveException(Code.INVALID_STATE, "Phòng thi hiện không ở trạng thái tạm dừng");
+        }
+        long remainingMs = Math.max(200L, this.pausedRemainingMs);
+        long nowMs = now.toEpochMilli();
+        this.phaseEpoch++;
+        this.paused = false;
+        this.pausedRemainingMs = 0;
+        this.phaseEndsAtMs = nowMs + remainingMs;
+        if (phase == RoomPhase.QUESTION) {
+            PreparedQuestion q = questions.get(currentQuestionIndex);
+            this.questionStartedAtMs = this.phaseEndsAtMs - q.timeLimitMs;
+        }
+        this.lastActivityAt = now;
+        return remainingMs;
+    }
+
     CompletedRoomData finishRoomLocked(Instant now) {
         cancelTimerLocked();
+        this.paused = false;
+        this.pausedRemainingMs = 0;
         boolean shouldArchive = false;
         if (phase == RoomPhase.QUESTION) {
             revealCurrentQuestionLocked(now);
@@ -289,6 +339,8 @@ final class LiveRoom {
         this.phase = RoomPhase.FINISHED;
         this.finishedAt = now;
         this.lastActivityAt = now;
+        this.phaseEndsAtMs = now.toEpochMilli();
+        this.phaseDurationMs = 0;
 
         if (!shouldArchive || !archived.compareAndSet(false, true)) {
             return null;
@@ -340,9 +392,9 @@ final class LiveRoom {
     }
 
     void cancelTimerLocked() {
-        if (questionTimer != null) {
-            questionTimer.cancel(false);
-            questionTimer = null;
+        if (phaseTimer != null) {
+            phaseTimer.cancel(false);
+            phaseTimer = null;
         }
     }
 
@@ -363,17 +415,17 @@ final class LiveRoom {
 
     static List<Integer> normalizeSelection(QuestionType type, int optionCount, List<Integer> raw) {
         if (raw == null || raw.isEmpty()) {
-            throw new LiveException(LiveException.Code.INVALID_ANSWER, "Vui lòng chọn ít nhất một đáp án");
+            throw new LiveException(Code.INVALID_ANSWER, "Vui lòng chọn ít nhất một đáp án");
         }
         Set<Integer> unique = new LinkedHashSet<>();
         for (Integer idx : raw) {
             if (idx == null || idx < 0 || idx >= optionCount) {
-                throw new LiveException(LiveException.Code.INVALID_ANSWER, "Chỉ số đáp án không hợp lệ");
+                throw new LiveException(Code.INVALID_ANSWER, "Chỉ số đáp án không hợp lệ");
             }
             unique.add(idx);
         }
         if ((type == QuestionType.SINGLE_CHOICE || type == QuestionType.TRUE_FALSE) && unique.size() != 1) {
-            throw new LiveException(LiveException.Code.INVALID_ANSWER, "Câu hỏi này chỉ được chọn 1 đáp án");
+            throw new LiveException(Code.INVALID_ANSWER, "Câu hỏi này chỉ được chọn 1 đáp án");
         }
         List<Integer> sorted = new ArrayList<>(unique);
         Collections.sort(sorted);
