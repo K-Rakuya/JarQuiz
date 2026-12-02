@@ -84,6 +84,8 @@ final class HostRoomServlet extends HttpServlet {
                 case "start" -> roomHub.startGame(pin, hostId);
                 case "reveal" -> roomHub.revealNow(pin, hostId);
                 case "next" -> roomHub.nextStep(pin, hostId);
+                case "pause" -> roomHub.pauseRoom(pin, hostId);
+                case "resume" -> roomHub.resumeRoom(pin, hostId);
                 case "lock" -> roomHub.setLocked(pin, hostId, "true".equalsIgnoreCase(req.getParameter("locked")));
                 case "kick" -> roomHub.kickPlayer(pin, hostId, req.getParameter("playerId"));
                 case "end" -> roomHub.endRoomEarly(pin, hostId);
@@ -125,9 +127,10 @@ final class HostRoomServlet extends HttpServlet {
         boolean allowLateJoin = "true".equalsIgnoreCase(req.getParameter("allowLateJoin"))
             || "on".equalsIgnoreCase(req.getParameter("allowLateJoin"));
         int maxPlayers = parseInt(req.getParameter("maxPlayers"), 50);
+        int revealDurationSec = parseInt(req.getParameter("revealDurationSec"), 4);
 
         try {
-            RoomSettings settings = new RoomSettings(shuffleQuestions, shuffleOptions, maxPlayers, allowLateJoin);
+            RoomSettings settings = new RoomSettings(shuffleQuestions, shuffleOptions, maxPlayers, allowLateJoin, revealDurationSec);
             RoomCreated created = roomHub.createRoom(hostId, quiz.get(), settings);
             resp.sendRedirect(req.getContextPath() + "/host/rooms/" + created.pin());
         } catch (LiveException e) {

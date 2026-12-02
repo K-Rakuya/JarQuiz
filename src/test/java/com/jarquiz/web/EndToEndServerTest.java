@@ -122,12 +122,23 @@ class EndToEndServerTest {
                 }
             }
 
+            postForm(hostClient, base + "/host/rooms/" + pin + "/pause", "_csrf=" + enc(freshCsrf));
+            waitForLineContaining(playerSseLines.get(0), "\"paused\":true");
+            HttpResponse<String> pausedSubmit = postForm(
+                players.get(0),
+                base + "/api/play/" + pin + "/answer",
+                "questionIndex=0&selected=0"
+            );
+            assertEquals(400, pausedSubmit.statusCode());
+
+            postForm(hostClient, base + "/host/rooms/" + pin + "/resume", "_csrf=" + enc(freshCsrf));
+            waitForLineContaining(playerSseLines.get(0), "\"paused\":false");
+
             submitPlayerAnswer(players.get(0), base, pin, 0, "0");
             submitPlayerAnswer(players.get(1), base, pin, 0, "0");
             submitPlayerAnswer(players.get(2), base, pin, 0, "1");
             waitForLineContaining(hostSseLines, "\"phase\":\"REVEAL\"");
 
-            postForm(hostClient, base + "/host/rooms/" + pin + "/next", "_csrf=" + enc(freshCsrf));
             postForm(hostClient, base + "/host/rooms/" + pin + "/next", "_csrf=" + enc(freshCsrf));
             waitForLineContaining(playerSseLines.get(0), "\"currentQuestionIndex\":1");
 
@@ -135,7 +146,6 @@ class EndToEndServerTest {
             submitPlayerAnswer(players.get(1), base, pin, 1, "0");
             submitPlayerAnswer(players.get(2), base, pin, 1, "1");
 
-            postForm(hostClient, base + "/host/rooms/" + pin + "/next", "_csrf=" + enc(freshCsrf));
             postForm(hostClient, base + "/host/rooms/" + pin + "/next", "_csrf=" + enc(freshCsrf));
             waitForLineContaining(playerSseLines.get(0), "\"currentQuestionIndex\":2");
 
