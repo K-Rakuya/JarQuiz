@@ -106,8 +106,7 @@ class ConcurrencyStressTest {
                         assertEquals(RoomPhase.REVEAL, state.phase());
                         hub.nextStep(pin, host.id());
                         if (qIdx < 4) {
-                            assertEquals(RoomPhase.LEADERBOARD, hub.getHostState(pin, host.id()).orElseThrow().phase());
-                            hub.nextStep(pin, host.id());
+                            assertEquals(RoomPhase.QUESTION, hub.getHostState(pin, host.id()).orElseThrow().phase());
                         } else {
                             assertEquals(RoomPhase.FINISHED, hub.getHostState(pin, host.id()).orElseThrow().phase());
                         }

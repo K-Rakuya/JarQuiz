@@ -13,15 +13,19 @@ final class RoomJsonSerializer {
         field(sb, "quizTitle", s.quizTitle()).append(',');
         field(sb, "phase", s.phase().name()).append(',');
         sb.append("\"locked\":").append(s.locked()).append(',');
+        sb.append("\"paused\":").append(s.paused()).append(',');
         sb.append("\"settings\":{")
           .append("\"shuffleQuestions\":").append(s.settings().shuffleQuestions()).append(',')
           .append("\"shuffleOptions\":").append(s.settings().shuffleOptions()).append(',')
           .append("\"maxPlayers\":").append(s.settings().maxPlayers()).append(',')
-          .append("\"allowLateJoin\":").append(s.settings().allowLateJoin()).append("},");
+          .append("\"allowLateJoin\":").append(s.settings().allowLateJoin()).append(',')
+          .append("\"revealDurationSec\":").append(s.settings().revealDurationSec()).append("},");
         sb.append("\"currentQuestionIndex\":").append(s.currentQuestionIndex()).append(',');
         sb.append("\"totalQuestions\":").append(s.totalQuestions()).append(',');
         sb.append("\"serverNowMs\":").append(s.serverNowMs()).append(',');
-        sb.append("\"questionEndsAtMs\":").append(s.questionEndsAtMs()).append(',');
+        sb.append("\"phaseEndsAtMs\":").append(s.phaseEndsAtMs()).append(',');
+        sb.append("\"phaseDurationMs\":").append(s.phaseDurationMs()).append(',');
+        sb.append("\"pausedRemainingMs\":").append(s.pausedRemainingMs()).append(',');
         sb.append("\"answeredCount\":").append(s.answeredCount()).append(',');
         sb.append("\"activePlayerCount\":").append(s.activePlayerCount()).append(',');
         sb.append("\"currentQuestion\":");
@@ -38,6 +42,7 @@ final class RoomJsonSerializer {
         field(sb, "pin", s.pin()).append(',');
         field(sb, "quizTitle", s.quizTitle()).append(',');
         field(sb, "phase", s.phase().name()).append(',');
+        sb.append("\"paused\":").append(s.paused()).append(',');
         field(sb, "playerId", s.playerId()).append(',');
         field(sb, "nickname", s.nickname()).append(',');
         sb.append("\"score\":").append(s.score()).append(',');
@@ -47,7 +52,9 @@ final class RoomJsonSerializer {
         sb.append("\"currentQuestionIndex\":").append(s.currentQuestionIndex()).append(',');
         sb.append("\"totalQuestions\":").append(s.totalQuestions()).append(',');
         sb.append("\"serverNowMs\":").append(s.serverNowMs()).append(',');
-        sb.append("\"questionEndsAtMs\":").append(s.questionEndsAtMs()).append(',');
+        sb.append("\"phaseEndsAtMs\":").append(s.phaseEndsAtMs()).append(',');
+        sb.append("\"phaseDurationMs\":").append(s.phaseDurationMs()).append(',');
+        sb.append("\"pausedRemainingMs\":").append(s.pausedRemainingMs()).append(',');
         sb.append("\"alreadySubmitted\":").append(s.alreadySubmitted()).append(',');
         sb.append("\"lastCorrect\":").append(s.lastCorrect()).append(',');
         sb.append("\"lastPointsAwarded\":").append(s.lastPointsAwarded()).append(',');
