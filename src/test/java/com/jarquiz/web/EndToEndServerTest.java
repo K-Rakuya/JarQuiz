@@ -47,6 +47,8 @@ class EndToEndServerTest {
             );
             assertEquals(200, homeResp.statusCode());
             assertTrue(homeResp.body().contains("Tham gia phòng thi"));
+            assertTrue(homeResp.body().contains("page-stage"));
+            assertTrue(homeResp.body().contains("hero-split"));
             assertTrue(homeResp.body().contains("id=\"themeToggle\""));
             assertTrue(homeResp.body().contains("jarquiz-theme"));
             assertFalse(homeResp.body().contains("<%@"));
@@ -56,7 +58,8 @@ class EndToEndServerTest {
                 HttpResponse.BodyHandlers.ofString()
             );
             assertEquals(200, cssResp.statusCode());
-            assertTrue(cssResp.body().contains("--bg: #F8FAFC"));
+            assertTrue(cssResp.body().contains("--bg: #F4F7FB"));
+            assertTrue(cssResp.body().contains("@view-transition"));
 
             HttpResponse<String> themeJsResp = hostClient.send(
                 HttpRequest.newBuilder(URI.create(base + "/assets/js/theme.js")).GET().build(),
@@ -87,7 +90,7 @@ class EndToEndServerTest {
             String freshCsrf = extractFirst(CSRF_PATTERN, afterSave.body());
 
             HttpResponse<String> roomPage = postForm(hostClient, base + "/host/rooms/create",
-                "_csrf=" + enc(freshCsrf) + "&quizId=" + createdQuizId + "&maxPlayers=30");
+                "_csrf=" + enc(freshCsrf) + "&quizId=" + createdQuizId + "&maxPlayers=30&revealDurationSec=6");
             assertEquals(200, roomPage.statusCode());
             String pin = roomPage.uri().getPath().substring("/host/rooms/".length());
             assertEquals(6, pin.length());
@@ -138,6 +141,10 @@ class EndToEndServerTest {
             submitPlayerAnswer(players.get(1), base, pin, 0, "0");
             submitPlayerAnswer(players.get(2), base, pin, 0, "1");
             waitForLineContaining(hostSseLines, "\"phase\":\"REVEAL\"");
+            waitForLineContaining(playerSseLines.get(0), "\"phase\":\"REVEAL\"");
+            assertTrue(playerSseLines.get(0).stream()
+                .filter(l -> l.contains("\"phase\":\"REVEAL\""))
+                .allMatch(l -> l.contains("\"topLeaderboard\":[]")));
 
             postForm(hostClient, base + "/host/rooms/" + pin + "/next", "_csrf=" + enc(freshCsrf));
             waitForLineContaining(playerSseLines.get(0), "\"currentQuestionIndex\":1");
