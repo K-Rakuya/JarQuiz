@@ -17,7 +17,7 @@
 </head>
 <body>
 <%@ include file="/WEB-INF/views/fragments/navbar.jspf" %>
-<main class="container">
+<main class="container container-medium page-stage">
     <div class="row-between" style="margin-bottom:1.25rem;">
         <h1><%= quiz != null ? "Chỉnh sửa bộ câu hỏi" : "Tạo bộ câu hỏi mới" %></h1>
         <a class="btn" href="<%= request.getContextPath() %>/host/dashboard">Quay lại</a>
@@ -50,7 +50,11 @@
                 <div class="card question-card" data-q-index="0">
                     <div class="row-between" style="margin-bottom:0.85rem;">
                         <h3 class="q-heading" style="margin:0;">Câu hỏi #1</h3>
-                        <button type="button" class="btn btn-danger btn-sm remove-q-btn">Xóa câu</button>
+                        <div class="row-actions">
+                            <button type="button" class="btn btn-sm move-up-btn" title="Chuyển lên">↑</button>
+                            <button type="button" class="btn btn-sm move-down-btn" title="Chuyển xuống">↓</button>
+                            <button type="button" class="btn btn-danger btn-sm remove-q-btn">Xóa câu</button>
+                        </div>
                     </div>
                     <div class="grid-3">
                         <div class="form-group">
@@ -76,10 +80,10 @@
                     </div>
                     <div class="grid-2 option-list">
                         <% for (int o = 0; o < 4; o++) { %>
-                            <div class="card-subtle opt-row" data-opt-index="<%= o %>">
+                            <div class="card-subtle opt-row <%= o == 0 ? "is-correct" : "" %>" data-opt-index="<%= o %>">
                                 <div class="row-between" style="margin-bottom:0.4rem;">
-                                    <span>Đáp án <%= (char) ('A' + o) %></span>
-                                    <label style="margin:0;font-weight:500;">
+                                    <span class="badge"><%= (char) ('A' + o) %></span>
+                                    <label style="margin:0;font-weight:500;cursor:pointer;">
                                         <input type="radio" class="q-correct" name="q_0_correct" value="<%= o %>" <%= o == 0 ? "checked" : "" %>> Đáp án đúng
                                     </label>
                                 </div>
@@ -97,7 +101,11 @@
                     <div class="card question-card" data-q-index="<%= i %>">
                         <div class="row-between" style="margin-bottom:0.85rem;">
                             <h3 class="q-heading" style="margin:0;">Câu hỏi #<%= i + 1 %></h3>
-                            <button type="button" class="btn btn-danger btn-sm remove-q-btn">Xóa câu</button>
+                            <div class="row-actions">
+                                <button type="button" class="btn btn-sm move-up-btn" title="Chuyển lên">↑</button>
+                                <button type="button" class="btn btn-sm move-down-btn" title="Chuyển xuống">↓</button>
+                                <button type="button" class="btn btn-danger btn-sm remove-q-btn">Xóa câu</button>
+                            </div>
                         </div>
                         <div class="grid-3">
                             <div class="form-group">
@@ -125,14 +133,15 @@
                             <% for (int o = 0; o < 4; o++) {
                                 QuestionOption opt = o < q.options().size() ? q.options().get(o) : null;
                                 boolean hidden = isTf && o >= 2;
+                                boolean checked = opt != null && opt.correct();
                             %>
-                                <div class="card-subtle opt-row" data-opt-index="<%= o %>" style="<%= hidden ? "display:none;" : "" %>">
+                                <div class="card-subtle opt-row <%= checked ? "is-correct" : "" %>" data-opt-index="<%= o %>" style="<%= hidden ? "display:none;" : "" %>">
                                     <div class="row-between" style="margin-bottom:0.4rem;">
-                                        <span>Đáp án <%= (char) ('A' + o) %></span>
-                                        <label style="margin:0;font-weight:500;">
+                                        <span class="badge"><%= (char) ('A' + o) %></span>
+                                        <label style="margin:0;font-weight:500;cursor:pointer;">
                                             <input type="<%= isMulti ? "checkbox" : "radio" %>" class="q-correct"
                                                    name="q_<%= i %>_correct" value="<%= o %>"
-                                                   <%= opt != null && opt.correct() ? "checked" : "" %>> Đáp án đúng
+                                                   <%= checked ? "checked" : "" %>> Đáp án đúng
                                         </label>
                                     </div>
                                     <input type="text" class="input q-opt" name="q_<%= i %>_opt_<%= o %>" maxlength="200"
@@ -146,9 +155,12 @@
             <% } %>
         </div>
 
-        <div class="row-between" style="margin-top:1.25rem;">
-            <button type="button" id="addQuestionBtn" class="btn">+ Thêm câu hỏi</button>
-            <button type="submit" class="btn btn-primary">Lưu bộ câu hỏi</button>
+        <div class="sticky-bar row-between">
+            <span class="muted">Tổng số câu: <strong id="stickyQuestionCount"><%= questions.isEmpty() ? 1 : questions.size() %></strong></span>
+            <div class="row-actions">
+                <button type="button" id="addQuestionBtn" class="btn">+ Thêm câu hỏi</button>
+                <button type="submit" class="btn btn-primary">Lưu bộ câu hỏi</button>
+            </div>
         </div>
     </form>
 </main>
