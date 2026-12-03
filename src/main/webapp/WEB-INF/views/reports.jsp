@@ -13,7 +13,7 @@
 </head>
 <body>
 <%@ include file="/WEB-INF/views/fragments/navbar.jspf" %>
-<main class="container">
+<main class="container page-stage">
     <div class="row-between" style="margin-bottom:1.25rem;">
         <div>
             <h1>Lịch sử các phiên thi</h1>

@@ -1,9 +1,21 @@
 (function () {
     var container = document.getElementById('questionsContainer');
     var countInput = document.getElementById('questionCount');
+    var stickyCount = document.getElementById('stickyQuestionCount');
     var addBtn = document.getElementById('addQuestionBtn');
     if (!container || !countInput || !addBtn) {
         return;
+    }
+
+    function updateCorrectHighlights(card) {
+        card.querySelectorAll('.opt-row').forEach(function (row) {
+            var chk = row.querySelector('.q-correct');
+            if (chk && chk.checked) {
+                row.classList.add('is-correct');
+            } else {
+                row.classList.remove('is-correct');
+            }
+        });
     }
 
     function syncCardType(card) {
@@ -37,11 +49,15 @@
                 rows[0].querySelector('.q-correct').checked = true;
             }
         }
+        updateCorrectHighlights(card);
     }
 
     function reindexAll() {
         var cards = container.querySelectorAll('.question-card');
         countInput.value = String(cards.length);
+        if (stickyCount) {
+            stickyCount.textContent = String(cards.length);
+        }
         cards.forEach(function (card, qIdx) {
             card.setAttribute('data-q-index', String(qIdx));
             card.querySelector('.q-heading').textContent = 'Câu hỏi #' + (qIdx + 1);
@@ -61,6 +77,29 @@
         card.querySelector('.q-type').addEventListener('change', function () {
             syncCardType(card);
         });
+        card.querySelectorAll('.q-correct').forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                updateCorrectHighlights(card);
+            });
+        });
+        var upBtn = card.querySelector('.move-up-btn');
+        if (upBtn) {
+            upBtn.addEventListener('click', function () {
+                if (card.previousElementSibling) {
+                    container.insertBefore(card, card.previousElementSibling);
+                    reindexAll();
+                }
+            });
+        }
+        var downBtn = card.querySelector('.move-down-btn');
+        if (downBtn) {
+            downBtn.addEventListener('click', function () {
+                if (card.nextElementSibling) {
+                    container.insertBefore(card.nextElementSibling, card);
+                    reindexAll();
+                }
+            });
+        }
         card.querySelector('.remove-q-btn').addEventListener('click', function () {
             var cards = container.querySelectorAll('.question-card');
             if (cards.length <= 1) {
@@ -76,6 +115,7 @@
     addBtn.addEventListener('click', function () {
         var first = container.querySelector('.question-card');
         var clone = first.cloneNode(true);
+        clone.classList.add('stage-enter');
         clone.querySelector('.q-type').value = 'SINGLE_CHOICE';
         clone.querySelector('.q-time').value = '20';
         clone.querySelector('.q-points').value = '1000';
@@ -85,6 +125,7 @@
         container.appendChild(clone);
         wireCard(clone);
         reindexAll();
+        clone.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
 
     container.querySelectorAll('.question-card').forEach(wireCard);
