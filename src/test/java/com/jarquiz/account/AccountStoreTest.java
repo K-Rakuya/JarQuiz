@@ -53,7 +53,7 @@ class AccountStoreTest {
 
             assertEquals(first.id(), second.id());
             assertEquals(first.id(), authed.id());
-            assertEquals("Giảng viên Demo", authed.displayName());
+            assertEquals("Giảng viên", authed.displayName());
         }
     }
 }

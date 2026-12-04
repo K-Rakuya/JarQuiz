@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 public final class AccountStore {
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_.-]{3,32}$");
     private static final String DEMO_USERNAME = "host";
-    private static final String DEMO_DISPLAY_NAME = "Giảng viên Demo";
+    private static final String DEMO_DISPLAY_NAME = "Giảng viên";
     private static final String DEMO_PASSWORD = "host123";
 
     private final Database db;

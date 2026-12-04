@@ -13,7 +13,7 @@ final class SampleQuizFactory {
         return new QuizDraft(
             null,
             "Kiến thức Java & Mạng máy tính",
-            "Bộ câu hỏi mẫu gồm 6 câu bao phủ cả 3 dạng câu hỏi để kiểm thử phòng live.",
+            "Ôn tập kiến thức cốt lõi về lập trình Java, đồng bộ đa luồng và giao thức mạng.",
             List.of(
                 new QuestionDraft(
                     QuestionType.SINGLE_CHOICE,
