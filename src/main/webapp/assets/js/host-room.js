@@ -13,6 +13,7 @@
         phaseBadge: document.getElementById('phaseBadge'),
         questionCounter: document.getElementById('questionCounter'),
         answerCounter: document.getElementById('answerCounter'),
+        inlinePinMeta: document.getElementById('inlinePinMeta'),
         pauseBtn: document.getElementById('pauseToggleBtn'),
         lockBtn: document.getElementById('lockToggleBtn'),
         endBtn: document.getElementById('endRoomBtn'),
@@ -120,6 +121,12 @@
 
         el.phaseBadge.textContent = phaseLabel(state);
         var qNum = state.currentQuestionIndex >= 0 ? (state.currentQuestionIndex + 1) : 0;
+        var inRound = state.phase === 'QUESTION' || state.phase === 'REVEAL';
+        el.questionCounter.style.display = inRound ? '' : 'none';
+        el.answerCounter.style.display = state.phase === 'QUESTION' ? '' : 'none';
+        if (el.inlinePinMeta) {
+            el.inlinePinMeta.style.display = inRound ? '' : 'none';
+        }
         el.questionCounter.textContent = 'Câu ' + qNum + ' / ' + state.totalQuestions;
         el.answerCounter.textContent = state.answeredCount + ' / ' + state.activePlayerCount + ' đã trả lời';
 
@@ -179,7 +186,6 @@
         var q = state.currentQuestion;
         el.qTypeBadge.textContent = typeLabel(q.type);
         el.qPrompt.textContent = q.prompt;
-        el.qAnswerMeta.textContent = state.answeredCount + ' / ' + state.activePlayerCount + ' người chơi đã nộp';
         if (stageChanged || el.qOptions.children.length !== q.optionLabels.length) {
             el.qOptions.innerHTML = '';
             q.optionLabels.forEach(function (label, idx) {

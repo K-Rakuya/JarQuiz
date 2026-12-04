@@ -27,11 +27,10 @@
     <div class="row-between" style="margin-bottom:1.25rem;">
         <div>
             <h1>Bộ câu hỏi của bạn</h1>
-            <p class="muted" style="margin:0;">Soạn đề, nhập/xuất CSV hoặc JSON và mở phòng thi live</p>
+            <p class="muted" style="margin:0;">Soạn đề và mở phòng thi trực tuyến</p>
         </div>
         <div class="row-actions">
             <a class="btn btn-primary" href="<%= request.getContextPath() %>/host/quizzes/new">+ Tạo bộ câu hỏi</a>
-            <a class="btn" href="<%= request.getContextPath() %>/host/reports">Lịch sử báo cáo</a>
         </div>
     </div>
 
@@ -96,8 +95,8 @@
 
     <details class="card import-panel" <%= (importError != null && !importError.isEmpty()) ? "open" : "" %>>
         <summary>
-            <span>Nhập nhanh bộ câu hỏi từ JSON / CSV</span>
-            <span class="badge">Mở rộng</span>
+            <span>Nhập nhanh bộ câu hỏi từ tệp JSON / CSV</span>
+            <span class="muted" style="font-size:0.86rem;font-weight:500;">Chọn tệp / dán nội dung</span>
         </summary>
         <form method="post" action="<%= request.getContextPath() %>/host/quizzes/import" enctype="multipart/form-data" style="margin-top:1rem;">
             <input type="hidden" name="_csrf" value="<%= Html.attr(csrf) %>">
@@ -106,12 +105,12 @@
                     <label for="format">Định dạng</label>
                     <select id="format" name="format" class="select">
                         <option value="json">JSON</option>
-                        <option value="csv">CSV (RFC-4180)</option>
+                        <option value="csv">CSV</option>
                     </select>
                 </div>
                 <div class="form-group">
                     <label for="importTitle">Tiêu đề (khi nhập CSV)</label>
-                    <input id="importTitle" name="title" type="text" class="input" placeholder="Bộ đề nhập từ CSV">
+                    <input id="importTitle" name="title" type="text" class="input" placeholder="Nhập tiêu đề bộ câu hỏi">
                 </div>
                 <div class="form-group">
                     <label for="importFile">Chọn tệp (.json / .csv)</label>
@@ -120,7 +119,7 @@
             </div>
             <div class="form-group">
                 <label for="importContent">Hoặc dán nội dung JSON / CSV trực tiếp</label>
-                <textarea id="importContent" name="content" rows="4" class="textarea mono" placeholder='{"title":"...","questions":[...]}'></textarea>
+                <textarea id="importContent" name="content" rows="4" class="textarea mono" placeholder="Dán nội dung tệp JSON hoặc CSV tại đây..."></textarea>
             </div>
             <button type="submit" class="btn btn-primary">Nhập bộ câu hỏi</button>
         </form>
@@ -136,11 +135,11 @@
             <input type="hidden" id="launchQuizId" name="quizId" value="">
             <div class="grid-2">
                 <div class="form-group">
-                    <label for="maxPlayers">Sĩ số tối đa (2-200)</label>
+                    <label for="maxPlayers">Sĩ số tối đa</label>
                     <input id="maxPlayers" name="maxPlayers" type="number" min="2" max="200" value="50" class="input">
                 </div>
                 <div class="form-group">
-                    <label for="revealDurationSec">Hiện đáp án (1-15 giây)</label>
+                    <label for="revealDurationSec">Thời gian xem đáp án (giây)</label>
                     <input id="revealDurationSec" name="revealDurationSec" type="number" min="1" max="15" value="4" class="input">
                 </div>
             </div>
@@ -149,7 +148,7 @@
                 <input type="checkbox" class="switch-input" name="shuffleQuestions" value="true">
             </label>
             <label class="switch-row">
-                <span>Trộn thứ tự đáp án theo phòng</span>
+                <span>Trộn thứ tự đáp án</span>
                 <input type="checkbox" class="switch-input" name="shuffleOptions" value="true">
             </label>
             <label class="switch-row">

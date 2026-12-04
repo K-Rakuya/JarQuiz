@@ -66,11 +66,11 @@
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Thời gian (5-120 giây)</label>
+                            <label>Thời gian (giây)</label>
                             <input type="number" class="input q-time" name="q_0_time" min="5" max="120" value="20" required>
                         </div>
                         <div class="form-group">
-                            <label>Điểm gốc (100-5000)</label>
+                            <label>Điểm</label>
                             <input type="number" class="input q-points" name="q_0_points" min="100" max="5000" value="1000" required>
                         </div>
                     </div>
@@ -117,11 +117,11 @@
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label>Thời gian (5-120 giây)</label>
+                                <label>Thời gian (giây)</label>
                                 <input type="number" class="input q-time" name="q_<%= i %>_time" min="5" max="120" value="<%= q.timeLimitSec() %>" required>
                             </div>
                             <div class="form-group">
-                                <label>Điểm gốc (100-5000)</label>
+                                <label>Điểm</label>
                                 <input type="number" class="input q-points" name="q_<%= i %>_points" min="100" max="5000" value="<%= q.basePoints() %>" required>
                             </div>
                         </div>

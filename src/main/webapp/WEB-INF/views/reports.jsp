@@ -30,7 +30,7 @@
                 <thead>
                 <tr>
                     <th>Bộ câu hỏi</th>
-                    <th>PIN</th>
+                    <th>Mã phòng</th>
                     <th>Số câu</th>
                     <th>Người chơi</th>
                     <th>Hoàn tất lúc</th>
