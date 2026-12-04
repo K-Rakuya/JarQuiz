@@ -23,14 +23,13 @@
         <div class="row-between">
             <div>
                 <div class="row-actions" style="margin-bottom:0.4rem;">
-                    <span id="phaseBadge" class="badge badge-accent"><%= state.phase().name() %></span>
-                    <span id="questionCounter" class="badge">0 / <%= state.totalQuestions() %></span>
-                    <span id="answerCounter" class="badge"><%= state.answeredCount() %> / <%= state.activePlayerCount() %> đã trả lời</span>
+                    <span id="phaseBadge" class="badge badge-accent">Sảnh chờ</span>
+                    <span id="questionCounter" class="badge" style="display:none;">0 / <%= state.totalQuestions() %></span>
+                    <span id="answerCounter" class="badge" style="display:none;"><%= state.answeredCount() %> / <%= state.activePlayerCount() %> đã trả lời</span>
                 </div>
                 <h1 id="quizTitleHeading" style="margin:0 0 0.2rem;font-size:1.45rem;"><%= Html.esc(state.quizTitle()) %></h1>
-                <p class="muted" style="margin:0;font-size:0.9rem;">
+                <p id="inlinePinMeta" class="muted" style="margin:0;font-size:0.9rem;display:none;">
                     Mã phòng: <button type="button" id="copyPinInlineBtn" class="btn btn-sm mono" style="min-height:26px;padding:0.1rem 0.5rem;"><%= Html.esc(pin) %></button>
-                    · Tự động hiện đáp án <%= state.settings().revealDurationSec() %> giây
                 </p>
             </div>
             <div class="row-actions">
@@ -42,14 +41,14 @@
     </div>
 
     <div id="hostPauseBanner" class="pause-banner">
-        <span>Phiên thi đang tạm dừng — đồng hồ và lượt trả lời đã được đóng băng.</span>
+        <span>Phiên thi đang tạm dừng.</span>
         <button type="button" id="resumeBannerBtn" class="btn btn-primary btn-sm">Tiếp tục ngay</button>
     </div>
 
     <div id="hostError" class="alert alert-error" style="display:none;"></div>
 
     <section id="lobbyPanel" class="card stage-enter" style="text-align:center;">
-        <p class="muted" style="margin-bottom:0.5rem;">Người chơi nhập mã PIN bên dưới tại trang chủ (nhấp vào mã để sao chép)</p>
+        <p class="muted" style="margin-bottom:0.5rem;">Mã PIN tham gia phòng</p>
         <button type="button" id="copyPinBannerBtn" class="pin-banner mono" title="Sao chép mã PIN">
             <span><%= Html.esc(pin) %></span>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -76,8 +75,7 @@
         </div>
         <h2 id="questionPrompt" style="font-size:1.45rem;"></h2>
         <div id="hostOptionsGrid" class="options-grid"></div>
-        <div class="row-between" style="margin-top:1.35rem;">
-            <span id="questionAnswerMeta" class="muted"></span>
+        <div class="row-actions" style="justify-content:flex-end;margin-top:1.35rem;">
             <button type="button" id="revealNowBtn" class="btn btn-primary">Chốt câu ngay</button>
         </div>
     </section>

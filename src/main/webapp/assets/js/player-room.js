@@ -84,6 +84,7 @@
 
         currentState = state;
         clockOffsetMs = Date.now() - state.serverNowMs;
+        el.score.style.display = state.phase === 'LOBBY' ? 'none' : '';
         el.score.textContent = state.score + ' đ';
         if (state.score > lastScore) {
             el.score.classList.remove('score-pop');
@@ -91,6 +92,7 @@
             el.score.classList.add('score-pop');
         }
         lastScore = state.score;
+        el.streak.style.display = state.streak >= 2 ? '' : 'none';
         el.streak.textContent = 'Chuỗi: ' + state.streak;
         el.pauseBanner.classList.toggle('open', state.paused);
 
@@ -172,8 +174,8 @@
         el.revealTitle.textContent = state.lastCorrect ? 'Chính xác!' : 'Chưa đúng rồi';
         el.revealTitle.style.color = state.lastCorrect ? 'var(--success)' : 'var(--danger)';
         el.revealPoints.textContent = state.lastCorrect
-            ? ('+' + state.lastPointsAwarded + ' điểm (Tổng: ' + state.score + ' đ)')
-            : ('+0 điểm (Tổng: ' + state.score + ' đ)');
+            ? ('+' + state.lastPointsAwarded + ' điểm')
+            : 'Chưa có điểm cho câu này';
 
         el.revealOptions.innerHTML = '';
         q.optionLabels.forEach(function (label, idx) {

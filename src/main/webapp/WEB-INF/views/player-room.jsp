@@ -1,8 +1,9 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ page import="com.jarquiz.live.PlayerRoomState" %>
+<%@ page import="com.jarquiz.live.PlayerRoomState, com.jarquiz.live.RoomPhase" %>
 <%
     String pin = (String) request.getAttribute("pin");
     PlayerRoomState state = (PlayerRoomState) request.getAttribute("playerState");
+    boolean inLobby = state.phase() == RoomPhase.LOBBY;
 %>
 <!DOCTYPE html>
 <html lang="vi">
@@ -19,8 +20,8 @@
             <span class="muted"> · <%= Html.esc(state.nickname()) %></span>
         </div>
         <div class="topbar-actions">
-            <span id="playerScoreBadge" class="badge badge-accent"><%= state.score() %> đ</span>
-            <span id="playerStreakBadge" class="badge">Chuỗi: <%= state.streak() %></span>
+            <span id="playerScoreBadge" class="badge badge-accent" style="<%= inLobby ? "display:none;" : "" %>"><%= state.score() %> đ</span>
+            <span id="playerStreakBadge" class="badge" style="<%= state.streak() >= 2 ? "" : "display:none;" %>">Chuỗi: <%= state.streak() %></span>
             <button type="button" id="themeToggle" class="theme-toggle" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
                 <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="12" cy="12" r="4"></circle>
@@ -45,9 +46,8 @@
     <div id="playerStatusAlert" class="alert alert-error" style="display:none;"></div>
 
     <section id="pLobby" class="card stage-enter" style="text-align:center;">
-        <span class="badge badge-accent" style="margin-bottom:0.6rem;">Đã kết nối phòng thi</span>
         <h1 style="font-size:1.35rem;margin-bottom:0.35rem;"><%= Html.esc(state.quizTitle()) %></h1>
-        <p class="muted" style="margin:0;">Đang chờ Host bắt đầu câu hỏi đầu tiên...</p>
+        <p class="muted" style="margin:0;">Đang chờ người tổ chức bắt đầu...</p>
         <div class="waiting-dots" aria-hidden="true"><span></span><span></span><span></span></div>
     </section>
 
@@ -64,7 +64,7 @@
         <div id="pOptions" class="options-grid"></div>
         <button type="button" id="pSubmitMultiBtn" class="btn btn-primary btn-block" style="display:none;margin-top:1rem;">Gửi câu trả lời</button>
         <div id="pSubmittedMsg" class="alert alert-info" style="display:none;margin-top:1rem;margin-bottom:0;">
-            Đã ghi nhận câu trả lời. Đang chờ hết giờ hoặc mọi người hoàn tất...
+            Đã gửi câu trả lời. Chờ kết quả...
         </div>
     </section>
 

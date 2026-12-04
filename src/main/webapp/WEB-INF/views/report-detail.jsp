@@ -63,7 +63,7 @@
             <span class="badge badge-warning">Câu hỏi có tỉ lệ đúng thấp nhất</span>
             <p style="margin:0.5rem 0 0.25rem;font-weight:700;">Câu <%= hardest.questionIndex() + 1 %>: <%= Html.esc(hardest.prompt()) %></p>
             <p class="muted" style="margin:0;font-size:0.9rem;">
-                Tỉ lệ đúng: <strong><%= hardest.accuracyPercent() %>%</strong> (<%= hardest.correctAnswers() %>/<%= hardest.totalAnswers() %> lượt) · Thời gian TB: <%= hardest.averageResponseMs() %> ms
+                Tỉ lệ đúng: <strong><%= hardest.accuracyPercent() %>%</strong> (<%= hardest.correctAnswers() %>/<%= hardest.totalAnswers() %> lượt) · Thời gian TB: <%= String.format(java.util.Locale.US, "%.1fs", hardest.averageResponseMs() / 1000.0) %>
             </p>
         </div>
     <% } %>
@@ -95,7 +95,7 @@
                                 <span style="min-width:48px;"><%= q.accuracyPercent() %>%</span>
                             </div>
                         </td>
-                        <td><%= q.averageResponseMs() %> ms</td>
+                        <td><%= String.format(java.util.Locale.US, "%.1fs", q.averageResponseMs() / 1000.0) %></td>
                     </tr>
                 <% } %>
                 </tbody>
@@ -113,7 +113,7 @@
                     <th>Biệt danh</th>
                     <th>Tổng điểm</th>
                     <th>Số câu đúng</th>
-                    <th>TG đúng (ms)</th>
+                    <th>TG trả lời đúng</th>
                     <th>Chuỗi tối đa</th>
                 </tr>
                 </thead>
@@ -124,7 +124,7 @@
                         <td><%= Html.esc(p.nickname()) %></td>
                         <td><strong><%= p.totalScore() %></strong></td>
                         <td><%= p.correctCount() %></td>
-                        <td><%= p.correctResponseMs() %></td>
+                        <td><%= String.format(java.util.Locale.US, "%.1fs", p.correctResponseMs() / 1000.0) %></td>
                         <td><%= p.maxStreak() %></td>
                     </tr>
                 <% } %>
