@@ -369,12 +369,14 @@ public final class RoomHub implements AutoCloseable {
     public Subscription subscribeHost(String pin, long hostId, EventSink sink) {
         LiveRoom room = requireRoom(pin);
         String snapshotJson;
+        long version;
         synchronized (room.lock) {
             room.requireHost(hostId);
             room.hostSinks.add(sink);
+            version = room.stateVersion;
             snapshotJson = RoomJsonSerializer.serializeHostState(room.toHostState(clock.instant().toEpochMilli()));
         }
-        sendInitialSnapshot(room, sink, snapshotJson, null);
+        sendInitialSnapshot(room, sink, version, snapshotJson, null);
         return () -> {
             room.hostSinks.remove(sink);
             sink.close();
@@ -385,6 +387,7 @@ public final class RoomHub implements AutoCloseable {
         LiveRoom room = requireRoom(pin);
         String playerId;
         String snapshotJson;
+        long version;
         synchronized (room.lock) {
             RoomPlayer player = room.playersByToken.get(playerToken);
             if (player == null) {
@@ -395,9 +398,10 @@ public final class RoomHub implements AutoCloseable {
             }
             playerId = player.id;
             room.playerSinksById.computeIfAbsent(playerId, k -> new CopyOnWriteArrayList<>()).add(sink);
+            version = room.stateVersion;
             snapshotJson = RoomJsonSerializer.serializePlayerState(room.toPlayerState(player, clock.instant().toEpochMilli()));
         }
-        sendInitialSnapshot(room, sink, snapshotJson, playerId);
+        sendInitialSnapshot(room, sink, version, snapshotJson, playerId);
         return () -> {
             CopyOnWriteArrayList<EventSink> list = room.playerSinksById.get(playerId);
             if (list != null) {
@@ -405,6 +409,71 @@ public final class RoomHub implements AutoCloseable {
             }
             sink.close();
         };
+    }
+
+    public Optional<Subscription> awaitHostUpdate(String pin, long hostId, long sinceVersion, EventSink sink) {
+        LiveRoom room = requireRoom(pin);
+        String immediateJson = null;
+        long version = -1;
+        synchronized (room.lock) {
+            room.requireHost(hostId);
+            if (sinceVersion < 0 || room.stateVersion != sinceVersion) {
+                version = room.stateVersion;
+                immediateJson = RoomJsonSerializer.serializeHostState(room.toHostState(clock.instant().toEpochMilli()));
+            } else {
+                room.hostSinks.add(sink);
+            }
+        }
+        if (immediateJson != null) {
+            try {
+                sink.send("snapshot", version, immediateJson);
+            } catch (RuntimeException e) {
+                sink.close();
+            }
+            return Optional.empty();
+        }
+        return Optional.of(() -> {
+            room.hostSinks.remove(sink);
+            sink.close();
+        });
+    }
+
+    public Optional<Subscription> awaitPlayerUpdate(String pin, String playerToken, long sinceVersion, EventSink sink) {
+        LiveRoom room = requireRoom(pin);
+        String playerId;
+        String immediateJson = null;
+        long version = -1;
+        synchronized (room.lock) {
+            RoomPlayer player = room.playersByToken.get(playerToken);
+            if (player == null) {
+                throw new LiveException(Code.UNAUTHORIZED, "Phiên người chơi không hợp lệ");
+            }
+            if (player.kicked) {
+                throw new LiveException(Code.PLAYER_KICKED, "Bạn đã bị mời khỏi phòng");
+            }
+            playerId = player.id;
+            if (sinceVersion < 0 || room.stateVersion != sinceVersion) {
+                version = room.stateVersion;
+                immediateJson = RoomJsonSerializer.serializePlayerState(room.toPlayerState(player, clock.instant().toEpochMilli()));
+            } else {
+                room.playerSinksById.computeIfAbsent(playerId, k -> new CopyOnWriteArrayList<>()).add(sink);
+            }
+        }
+        if (immediateJson != null) {
+            try {
+                sink.send("snapshot", version, immediateJson);
+            } catch (RuntimeException e) {
+                sink.close();
+            }
+            return Optional.empty();
+        }
+        return Optional.of(() -> {
+            CopyOnWriteArrayList<EventSink> list = room.playerSinksById.get(playerId);
+            if (list != null) {
+                list.remove(sink);
+            }
+            sink.close();
+        });
     }
 
     public int cleanupIdleRooms() {
@@ -530,14 +599,14 @@ public final class RoomHub implements AutoCloseable {
         deliverEvents(room, outbound);
     }
 
-    private void sendInitialSnapshot(LiveRoom room, EventSink sink, String json, String playerId) {
-        OutboundEvent event = new OutboundEvent(sink, "snapshot", json, playerId);
+    private void sendInitialSnapshot(LiveRoom room, EventSink sink, long version, String json, String playerId) {
+        OutboundEvent event = new OutboundEvent(sink, "snapshot", version, json, playerId);
         try {
             if (!sink.isOpen()) {
                 room.removeDeadSink(event);
                 return;
             }
-            sink.send("snapshot", json);
+            sink.send("snapshot", version, json);
         } catch (RuntimeException e) {
             room.removeDeadSink(event);
         }
@@ -554,7 +623,7 @@ public final class RoomHub implements AutoCloseable {
                     room.removeDeadSink(event);
                     continue;
                 }
-                event.sink().send(event.eventName(), event.json());
+                event.sink().send(event.eventName(), event.version(), event.json());
             } catch (RuntimeException e) {
                 room.removeDeadSink(event);
             }

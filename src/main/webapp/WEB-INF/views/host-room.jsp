@@ -10,7 +10,7 @@
 <head>
     <title>Điều khiển phòng <%= Html.esc(pin) %> — JarQuiz</title>
     <%@ include file="/WEB-INF/views/fragments/head.jspf" %>
-    <script defer src="<%= request.getContextPath() %>/assets/js/host-room.js"></script>
+    <script defer src="<%= request.getContextPath() %>/assets/js/host-room.js?v=2"></script>
 </head>
 <body>
 <%@ include file="/WEB-INF/views/fragments/navbar.jspf" %>

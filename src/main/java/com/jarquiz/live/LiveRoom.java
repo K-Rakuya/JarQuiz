@@ -49,6 +49,7 @@ final class LiveRoom {
     int currentQuestionIndex = -1;
     int questionsRevealedCount = 0;
     long phaseEpoch = 0;
+    long stateVersion = 1;
     long questionStartedAtMs = 0;
     long phaseEndsAtMs = 0;
     long phaseDurationMs = 0;
@@ -368,11 +369,12 @@ final class LiveRoom {
     }
 
     List<OutboundEvent> snapshotOutboundEvents(String eventName, long nowMs) {
+        long version = ++this.stateVersion;
         List<OutboundEvent> outbound = new ArrayList<>();
         if (!hostSinks.isEmpty()) {
             String hostJson = RoomJsonSerializer.serializeHostState(toHostState(nowMs));
             for (EventSink sink : hostSinks) {
-                outbound.add(new OutboundEvent(sink, eventName, hostJson, null));
+                outbound.add(new OutboundEvent(sink, eventName, version, hostJson, null));
             }
         }
         for (RoomPlayer player : players) {
@@ -385,7 +387,7 @@ final class LiveRoom {
             }
             String playerJson = RoomJsonSerializer.serializePlayerState(toPlayerState(player, nowMs));
             for (EventSink sink : sinks) {
-                outbound.add(new OutboundEvent(sink, eventName, playerJson, player.id));
+                outbound.add(new OutboundEvent(sink, eventName, version, playerJson, player.id));
             }
         }
         return outbound;
@@ -457,6 +459,6 @@ final class LiveRoom {
     record PendingSubmission(String playerId, List<Integer> selectedIndices, long responseMs) {
     }
 
-    record OutboundEvent(EventSink sink, String eventName, String json, String playerId) {
+    record OutboundEvent(EventSink sink, String eventName, long version, String json, String playerId) {
     }
 }

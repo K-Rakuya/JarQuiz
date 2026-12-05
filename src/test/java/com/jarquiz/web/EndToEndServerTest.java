@@ -13,9 +13,11 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -190,6 +192,94 @@ class EndToEndServerTest {
             assertTrue(csvResp.body().contains("Đề E2E Tổng Hợp"));
             assertTrue(csvResp.body().contains("Bình"));
             ssePool.shutdownNow();
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void deliversRealTimeUpdatesViaAsyncLongPollingStateEndpoint(@TempDir Path dir) throws Exception {
+        try (JarQuizServer server = JarQuizServer.start(0, dir.resolve("longpoll.db"))) {
+            String base = "http://localhost:" + server.getPort();
+            HttpClient hostClient = newCookieClient();
+            HttpClient playerClient = newCookieClient();
+
+            HttpResponse<String> missingEvents = hostClient.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms//events")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            assertEquals(404, missingEvents.statusCode());
+
+            HttpResponse<String> missingState = hostClient.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms//state")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            assertEquals(404, missingState.statusCode());
+
+            HttpResponse<String> dash = postForm(hostClient, base + "/login", "username=host&password=host123");
+            String csrf = extractFirst(CSRF_PATTERN, dash.body());
+
+            HttpResponse<String> roomPage = postForm(hostClient, base + "/host/rooms/create",
+                "_csrf=" + enc(csrf) + "&quizId=1&maxPlayers=20&revealDurationSec=4");
+            assertEquals(200, roomPage.statusCode());
+            String pin = roomPage.uri().getPath().substring("/host/rooms/".length());
+
+            Pattern versionPattern = Pattern.compile("\"version\":(\\d+)");
+            HttpResponse<String> hostInit = hostClient.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms/" + pin + "/state?role=host")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            assertEquals(200, hostInit.statusCode());
+            assertTrue(hostInit.body().contains("\"phase\":\"LOBBY\""));
+            long v1 = Long.parseLong(extractFirst(versionPattern, hostInit.body()));
+
+            CompletableFuture<HttpResponse<String>> hostWaitJoin = hostClient.sendAsync(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms/" + pin + "/state?role=host&since=" + v1)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            Thread.sleep(100);
+
+            HttpResponse<String> joinResp = postForm(playerClient, base + "/play/join",
+                "pin=" + pin + "&nickname=" + enc("LongPollPlayer"));
+            assertEquals(200, joinResp.statusCode());
+
+            HttpResponse<String> hostAfterJoin = hostWaitJoin.get(5, TimeUnit.SECONDS);
+            assertEquals(200, hostAfterJoin.statusCode());
+            assertTrue(hostAfterJoin.body().contains("LongPollPlayer"));
+            assertTrue(hostAfterJoin.body().contains("\"activePlayerCount\":1"));
+            long v2 = Long.parseLong(extractFirst(versionPattern, hostAfterJoin.body()));
+            assertTrue(v2 > v1);
+
+            HttpResponse<String> playerInit = playerClient.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms/" + pin + "/state")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            assertEquals(200, playerInit.statusCode());
+            long pv = Long.parseLong(extractFirst(versionPattern, playerInit.body()));
+
+            CompletableFuture<HttpResponse<String>> playerWaitStart = playerClient.sendAsync(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms/" + pin + "/state?since=" + pv)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            Thread.sleep(100);
+
+            postForm(hostClient, base + "/host/rooms/" + pin + "/start", "_csrf=" + enc(csrf));
+            HttpResponse<String> playerStarted = playerWaitStart.get(5, TimeUnit.SECONDS);
+            assertEquals(200, playerStarted.statusCode());
+            assertTrue(playerStarted.body().contains("\"phase\":\"QUESTION\""));
+            assertTrue(playerStarted.body().contains("\"currentQuestionIndex\":0"));
+            assertFalse(playerStarted.body().contains("correctOptionIndices"));
+            long pv2 = Long.parseLong(extractFirst(versionPattern, playerStarted.body()));
+
+            CompletableFuture<HttpResponse<String>> playerWaitKick = playerClient.sendAsync(
+                HttpRequest.newBuilder(URI.create(base + "/api/rooms/" + pin + "/state?since=" + pv2)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+            );
+            Thread.sleep(100);
+
+            postForm(hostClient, base + "/host/rooms/" + pin + "/kick", "_csrf=" + enc(csrf) + "&playerId=p_1");
+            HttpResponse<String> playerKicked = playerWaitKick.get(5, TimeUnit.SECONDS);
+            assertEquals(200, playerKicked.statusCode());
+            assertTrue(playerKicked.body().contains("\"event\":\"kicked\""));
         }
     }
 

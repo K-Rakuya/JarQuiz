@@ -10,7 +10,7 @@
 <head>
     <title>Phòng <%= Html.esc(pin) %> — JarQuiz</title>
     <%@ include file="/WEB-INF/views/fragments/head.jspf" %>
-    <script defer src="<%= request.getContextPath() %>/assets/js/player-room.js"></script>
+    <script defer src="<%= request.getContextPath() %>/assets/js/player-room.js?v=2"></script>
 </head>
 <body>
 <header class="topbar">

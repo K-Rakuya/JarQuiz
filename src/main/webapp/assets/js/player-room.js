@@ -264,18 +264,83 @@
         }
     });
 
-    var es = new EventSource(ctx + '/api/rooms/' + pin + '/events');
-    es.addEventListener('snapshot', function (e) { render(JSON.parse(e.data)); });
-    es.addEventListener('phase', function (e) { render(JSON.parse(e.data)); });
-    es.addEventListener('kicked', function (e) {
-        var msg = JSON.parse(e.data).message || 'Bạn đã bị mời khỏi phòng';
-        el.alert.textContent = msg;
+    var lastVersion = -1;
+    var pollStopped = false;
+    var activeAbort = null;
+    var pollTimer = null;
+
+    function showKicked(msg) {
+        pollStopped = true;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        if (activeAbort) activeAbort.abort();
+        el.alert.textContent = msg || 'Bạn đã bị mời khỏi phòng';
         el.alert.style.display = 'block';
         el.lobby.style.display = 'none';
         el.question.style.display = 'none';
         el.reveal.style.display = 'none';
         el.finished.style.display = 'none';
-        es.close();
+    }
+
+    function schedulePoll(delayMs) {
+        if (pollStopped) return;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        pollTimer = window.setTimeout(pollState, delayMs);
+    }
+
+    function pollState() {
+        if (pollStopped) return;
+        activeAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var url = ctx + '/api/rooms/' + pin + '/state' + (lastVersion >= 0 ? '?since=' + lastVersion : '');
+        fetch(url, {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' },
+            signal: activeAbort ? activeAbort.signal : undefined
+        }).then(function (r) {
+            if (r.status === 204) {
+                schedulePoll(0);
+                return null;
+            }
+            if (r.status === 403) {
+                return r.json().catch(function () { return {}; }).then(function (d) {
+                    showKicked((d && (d.message || d.error)) || 'Bạn đã bị mời khỏi phòng');
+                    return null;
+                });
+            }
+            if (r.status === 401 || r.status === 404) {
+                pollStopped = true;
+                el.alert.textContent = 'Phòng thi không còn tồn tại hoặc phiên đã hết hạn.';
+                el.alert.style.display = 'block';
+                return null;
+            }
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).then(function (payload) {
+            if (!payload || pollStopped) return;
+            if (payload.event === 'kicked') {
+                showKicked(payload.data && payload.data.message);
+                return;
+            }
+            if (payload.state) {
+                if (typeof payload.version === 'number') {
+                    lastVersion = payload.version;
+                }
+                render(payload.state);
+            }
+            schedulePoll(0);
+        }).catch(function (e) {
+            if (pollStopped || (e && e.name === 'AbortError')) return;
+            schedulePoll(1200);
+        });
+    }
+
+    window.addEventListener('pagehide', function () {
+        pollStopped = true;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        if (activeAbort) activeAbort.abort();
     });
+
+    pollState();
     setInterval(updateTimers, 120);
 })();

@@ -320,7 +320,12 @@
         }
     }
 
-    el.startBtn.addEventListener('click', function () { postAction('start'); });
+    el.startBtn.addEventListener('click', function () {
+        el.startBtn.disabled = true;
+        postAction('start').finally(function () {
+            el.startBtn.disabled = !currentState || currentState.phase !== 'LOBBY' || currentState.activePlayerCount < 1;
+        });
+    });
     el.revealNowBtn.addEventListener('click', function () { postAction('reveal'); });
     el.revealNextBtn.addEventListener('click', function () { postAction('next'); });
     var togglePause = function () {
@@ -340,8 +345,63 @@
     document.getElementById('copyPinInlineBtn').addEventListener('click', copyPin);
     document.getElementById('copyPinBannerBtn').addEventListener('click', copyPin);
 
-    var es = new EventSource(ctx + '/api/rooms/' + pin + '/events?role=host');
-    es.addEventListener('snapshot', function (e) { render(JSON.parse(e.data)); });
-    es.addEventListener('phase', function (e) { render(JSON.parse(e.data)); });
+    var lastVersion = -1;
+    var pollStopped = false;
+    var activeAbort = null;
+    var pollTimer = null;
+
+    function schedulePoll(delayMs) {
+        if (pollStopped) return;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        pollTimer = window.setTimeout(pollState, delayMs);
+    }
+
+    function pollState() {
+        if (pollStopped) return;
+        activeAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var url = ctx + '/api/rooms/' + pin + '/state?role=host' + (lastVersion >= 0 ? '&since=' + lastVersion : '');
+        fetch(url, {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' },
+            signal: activeAbort ? activeAbort.signal : undefined
+        }).then(function (r) {
+            if (r.status === 204) {
+                schedulePoll(0);
+                return null;
+            }
+            if (r.status === 401 || r.status === 403 || r.status === 404) {
+                pollStopped = true;
+                return r.json().catch(function () { return {}; }).then(function (d) {
+                    el.err.textContent = (d && d.error) || 'Không thể đồng bộ trạng thái phòng';
+                    el.err.style.display = 'block';
+                    return null;
+                });
+            }
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        }).then(function (payload) {
+            if (!payload || pollStopped) return;
+            if (payload.state) {
+                if (typeof payload.version === 'number') {
+                    lastVersion = payload.version;
+                }
+                render(payload.state);
+            }
+            schedulePoll(0);
+        }).catch(function (e) {
+            if (pollStopped || (e && e.name === 'AbortError')) return;
+            schedulePoll(1200);
+        });
+    }
+
+    window.addEventListener('pagehide', function () {
+        pollStopped = true;
+        if (pollTimer) window.clearTimeout(pollTimer);
+        if (activeAbort) activeAbort.abort();
+    });
+
+    pollState();
     setInterval(updateTimers, 120);
 })();
